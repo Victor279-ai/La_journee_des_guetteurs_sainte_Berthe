@@ -1,0 +1,194 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8">
+<title>Affiche Vidéo – Journée des Guetteurs</title>
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+
+<style>
+body {
+    font-family: Arial, sans-serif;
+    background: #f2f2f2;
+    text-align: center;
+    padding: 20px;
+}
+
+canvas {
+    width: 100%;
+    max-width: 420px;
+    border-radius: 12px;
+    border: 2px solid #ccc;
+}
+
+button {
+    margin-top: 15px;
+    padding: 12px 20px;
+    font-size: 16px;
+    border: none;
+    border-radius: 8px;
+    cursor: pointer;
+}
+
+#recordBtn {
+    background: #1a73e8;
+    color: white;
+}
+
+#downloadBtn {
+    background: #188038;
+    color: white;
+    display: none;
+}
+</style>
+</head>
+
+<body>
+
+<h2>🎥 Témoignage – Affiche Vidéo</h2>
+
+<canvas id="canvas" width="420" height="620"></canvas>
+
+<br>
+
+<button id="recordBtn">🎬 Enregistrer (15s)</button>
+<button id="downloadBtn">📥 Télécharger ma vidéo</button>
+
+<script>
+const canvas = document.getElementById("canvas");
+const ctx = canvas.getContext("2d");
+
+const recordBtn = document.getElementById("recordBtn");
+const downloadBtn = document.getElementById("downloadBtn");
+
+let recorder;
+let chunks = [];
+let finalBlob;
+
+let animationId;
+
+// 📌 Charger affiche
+const affiche = new Image();
+affiche.src = "affiche.png";
+
+// 📌 Vidéo caméra
+const cameraVideo = document.createElement("video");
+cameraVideo.autoplay = true;
+cameraVideo.muted = true;
+cameraVideo.playsInline = true;
+
+// Position cercle assemblée
+const circleX = canvas.width * 0.33;
+const circleY = canvas.height * 0.43;
+const radius = 105;
+
+
+// ✅ Dessiner en continu
+function render() {
+
+    // Fond affiche
+    ctx.drawImage(affiche, 0, 0, canvas.width, canvas.height);
+
+    // Cercle vidéo
+    ctx.save();
+    ctx.beginPath();
+    ctx.arc(circleX, circleY, radius, 0, Math.PI * 2);
+    ctx.clip();
+
+    ctx.drawImage(
+        cameraVideo,
+        circleX - radius,
+        circleY - radius,
+        radius * 2,
+        radius * 2
+    );
+
+    ctx.restore();
+
+    animationId = requestAnimationFrame(render);
+}
+
+
+// ✅ Affiche visible dès le départ
+affiche.onload = () => {
+    ctx.drawImage(affiche, 0, 0, canvas.width, canvas.height);
+};
+
+
+// 🎬 Enregistrement
+recordBtn.onclick = async () => {
+
+    recordBtn.innerText = "⏳ Préparation...";
+    downloadBtn.style.display = "none";
+
+    // Caméra utilisateur
+    const stream = await navigator.mediaDevices.getUserMedia({
+        video: true,
+        audio: true
+    });
+
+    cameraVideo.srcObject = stream;
+
+    // ⚠️ Attendre que la caméra soit prête
+    cameraVideo.onloadedmetadata = async () => {
+
+        await cameraVideo.play();
+
+        // Lancer rendu direct visible
+        render();
+
+        // Capture stream du canvas
+        const canvasStream = canvas.captureStream(30);
+
+        // Ajouter audio micro
+        const audioTrack = stream.getAudioTracks()[0];
+        canvasStream.addTrack(audioTrack);
+
+        chunks = [];
+
+        recorder = new MediaRecorder(canvasStream, {
+            mimeType: "video/webm"
+        });
+
+        recorder.ondataavailable = e => {
+            if (e.data.size > 0) chunks.push(e.data);
+        };
+
+        recorder.onstop = () => {
+
+            finalBlob = new Blob(chunks, { type: "video/webm" });
+
+            // Stop caméra
+            stream.getTracks().forEach(track => track.stop());
+
+            cancelAnimationFrame(animationId);
+
+            recordBtn.innerText = "✅ Vidéo enregistrée !";
+            downloadBtn.style.display = "inline-block";
+        };
+
+        // Start record
+        recorder.start();
+        recordBtn.innerText = "🎥 Enregistrement en cours...";
+
+        // Stop après 15 sec
+        setTimeout(() => {
+            recorder.stop();
+        }, 15000);
+    };
+};
+
+
+// 📥 Télécharger vidéo finale
+downloadBtn.onclick = () => {
+
+    const url = URL.createObjectURL(finalBlob);
+
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = "affiche-guetteurs-video.webm";
+    link.click();
+};
+</script>
+
+</body>
+</html>
